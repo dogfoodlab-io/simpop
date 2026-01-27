@@ -21,13 +21,25 @@ const SimulationControls: React.FC<SimulationControlsProps> = ({ contexts }) => 
 
   const triggerOrchestrator = async (targetId?: string) => {
     setIsTriggering(true);
-    
+    if (!selectedContextId) {
+      setStatus('Error: Please select a context first');
+      setIsTriggering(false);
+      return;
+    }
+
     // 1. Get context participants and last speaker
-    const { data: context } = await supabase
+    const { data: context, error: contextError } = await supabase
       .from('interaction_contexts')
       .select('participant_ids')
       .eq('id', selectedContextId)
       .single();
+
+    if (contextError) {
+      console.error('Error fetching context:', contextError);
+      setStatus(`Error: Context not found locally`);
+      setIsTriggering(false);
+      return;
+    }
 
     let targetPersonaId = targetId || '';
     
@@ -72,11 +84,16 @@ const SimulationControls: React.FC<SimulationControlsProps> = ({ contexts }) => 
         })
       });
 
-      if (!response.ok) throw new Error('Function failed');
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || 'Function failed');
+      }
       
       setLastSpeakerId(targetPersonaId);
       setStatus(`${persona?.name || 'Agent'} scheduled a thought!`);
     } catch (e: any) {
+      console.error('Orchestrator call failed:', e);
       setStatus(`Error: ${e.message}`);
     } finally {
       setIsTriggering(false);
